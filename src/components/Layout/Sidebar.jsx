@@ -4,14 +4,15 @@ import { motion } from 'framer-motion';
 import SafeIcon from '../../common/SafeIcon';
 import * as FiIcons from 'react-icons/fi';
 
-const { FiHome, FiEdit3, FiBookOpen, FiFileText, FiMosque } = FiIcons;
+const { FiHome, FiEdit3, FiBookOpen, FiFileText, FiMosque, FiDatabase } = FiIcons;
 
 function Sidebar() {
   const navItems = [
     { to: '/', icon: FiHome, label: 'Dashboard' },
     { to: '/builder', icon: FiEdit3, label: 'Khutbah Builder' },
     { to: '/library', icon: FiBookOpen, label: 'My Library' },
-    { to: '/templates', icon: FiFileText, label: 'Templates' }
+    { to: '/templates', icon: FiFileText, label: 'Templates' },
+    { to: '/content', icon: FiDatabase, label: 'Content Library' }
   ];
 
   return (

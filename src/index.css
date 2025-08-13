@@ -27,9 +27,8 @@ body {
 #root {
   width: 100%;
   height: 100vh;
-  /* Prevent iOS rubber band scrolling */
-  position: fixed;
-  overflow: hidden;
+  /* Allow proper scrolling */
+  overflow: auto;
 }
 
 /* Mobile-specific styles */
@@ -38,6 +37,7 @@ body {
   #root {
     height: 100vh;
     height: -webkit-fill-available;
+    overflow: auto;
   }
   
   /* Improve tap targets for mobile */
@@ -55,6 +55,8 @@ body {
   .mobile-scroll {
     -webkit-overflow-scrolling: touch;
     overflow-y: auto;
+    height: 100%;
+    max-height: 100vh;
   }
 }
 
@@ -63,11 +65,48 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Ensure proper height and scrolling for mobile */
+body, html {
+  height: 100%;
+  overflow-x: hidden;
+}
+
+/* Mobile-specific scrolling improvements */
+@media (max-width: 768px) {
+  body {
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 /* For RTL content */
 [dir="rtl"] {
   font-family: 'Amiri', 'Arabic UI Text', serif;
   line-height: 1.8;
   text-align: right;
+}
+
+/* Arabic text sizing - 4x bigger */
+.font-arabic {
+  font-size: 2rem !important; /* 4x bigger than base */
+  line-height: 2.5 !important;
+}
+
+/* English text sizing - 2x bigger */
+body, html {
+  font-size: 1.125rem !important; /* 2x bigger than base */
+}
+
+/* Ensure proper sizing for different screen sizes */
+@media (max-width: 768px) {
+  .font-arabic {
+    font-size: 1.75rem !important;
+    line-height: 2.2 !important;
+  }
+  
+  body, html {
+    font-size: 1rem !important;
+  }
 }
 
 /* Fix for contentEditable placeholder */

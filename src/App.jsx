@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard';
 import KhutbahBuilder from './pages/KhutbahBuilder';
 import Library from './pages/Library';
 import Templates from './pages/Templates';
+import ContentLibrary from './pages/ContentLibrary';
 import DeliveryMode from './pages/DeliveryMode';
 
 function App() {
@@ -18,6 +19,7 @@ function App() {
             <Route path="/builder/:id?" element={<KhutbahBuilder />} />
             <Route path="/library" element={<Library />} />
             <Route path="/templates" element={<Templates />} />
+            <Route path="/content" element={<ContentLibrary />} />
             <Route path="/delivery/:id" element={<DeliveryMode />} />
           </Routes>
         </Layout>

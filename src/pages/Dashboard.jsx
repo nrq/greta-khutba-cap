@@ -35,7 +35,7 @@ function Dashboard() {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto h-full overflow-y-auto mobile-scroll">
+    <div className="p-4 md:p-6 max-w-7xl mx-auto h-full overflow-y-auto mobile-scroll min-h-screen pb-20">
       {/* Welcome Section */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}

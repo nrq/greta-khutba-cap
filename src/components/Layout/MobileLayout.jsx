@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import SafeIcon from '../../common/SafeIcon';
 import * as FiIcons from 'react-icons/fi';
 
-const { FiHome, FiEdit3, FiBookOpen, FiFileText, FiMenu, FiX, FiMosque, FiUser } = FiIcons;
+const { FiHome, FiEdit3, FiBookOpen, FiFileText, FiMenu, FiX, FiMosque, FiUser, FiDatabase } = FiIcons;
 
 function MobileLayout({ children }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -36,7 +36,8 @@ function MobileLayout({ children }) {
     { to: '/', icon: FiHome, label: 'Dashboard' },
     { to: '/builder', icon: FiEdit3, label: 'Khutbah Builder' },
     { to: '/library', icon: FiBookOpen, label: 'My Library' },
-    { to: '/templates', icon: FiFileText, label: 'Templates' }
+    { to: '/templates', icon: FiFileText, label: 'Templates' },
+    { to: '/content', icon: FiDatabase, label: 'Content Library' }
   ];
 
   const getPageTitle = () => {
@@ -49,6 +50,8 @@ function MobileLayout({ children }) {
         return 'My Library';
       case '/templates':
         return 'Templates';
+      case '/content':
+        return 'Content Library';
       default:
         if (location.pathname.includes('/builder/')) return 'Khutbah Builder';
         return 'Al-Minbar';
@@ -163,7 +166,7 @@ function MobileLayout({ children }) {
       </AnimatePresence>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto">
+      <main className="flex-1 overflow-y-auto h-full">
         {children}
       </main>
     </div>
