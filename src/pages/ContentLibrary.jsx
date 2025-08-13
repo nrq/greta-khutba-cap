@@ -4,13 +4,14 @@ import { useApp } from '../context/AppContext';
 import SafeIcon from '../common/SafeIcon';
 import * as FiIcons from 'react-icons/fi';
 
-const { FiSearch, FiBook, FiStar, FiQuote, FiPlus, FiX } = FiIcons;
+const { FiSearch, FiBook, FiStar, FiQuote, FiPlus, FiX, FiEdit3 } = FiIcons;
 
 function ContentLibrary() {
   const { state, actions } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('quran');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
   const searchInputRef = useRef(null);
 
   // Form state for adding new content
@@ -22,9 +23,7 @@ function ContentLibrary() {
 
   // Initialize search results when component mounts
   useEffect(() => {
-    if (!state.searchResults[activeTab].length && !state.isSearching) {
-      actions.searchContent('');
-    }
+    actions.searchContent('');
   }, [activeTab]);
 
   const handleSearch = (query) => {
@@ -32,24 +31,24 @@ function ContentLibrary() {
     actions.searchContent(query);
   };
 
-  const handleAddContent = () => {
+  const resetFormForType = (contentType) => (
+    contentType === 'quran'
+      ? { surah: '', verse: '', arabic: '', translation: '' }
+      : contentType === 'hadith'
+        ? { arabic: '', translation: '', source: '', grade: 'Sahih', reference: '' }
+        : { text: '', author: '', source: '' }
+  );
+
+  const handleSubmitContent = () => {
     const contentType = activeTab;
-    actions.addUserContent(contentType, newContent[contentType]);
-    
-    // Reset form
-    setNewContent({
-      ...newContent,
-      [contentType]: contentType === 'quran' 
-        ? { surah: '', verse: '', arabic: '', translation: '' }
-        : contentType === 'hadith'
-          ? { arabic: '', translation: '', source: '', grade: 'Sahih', reference: '' }
-          : { text: '', author: '', source: '' }
-    });
-    
-    // Close form
+    if (editTarget) {
+      actions.updateUserContent(contentType, editTarget.id, newContent[contentType]);
+    } else {
+      actions.addUserContent(contentType, newContent[contentType]);
+    }
+    setNewContent({ ...newContent, [contentType]: resetFormForType(contentType) });
+    setEditTarget(null);
     setShowAddForm(false);
-    
-    // Refresh search results
     actions.searchContent(searchQuery);
   };
 
@@ -61,6 +60,23 @@ function ContentLibrary() {
         [field]: e.target.value
       }
     });
+  };
+
+  const handleEditContent = (item, type) => {
+    setActiveTab(type);
+    const prefill = type === 'quran'
+      ? { surah: item.surah || '', verse: item.verse || '', arabic: item.arabic || '', translation: item.translation || '' }
+      : type === 'hadith'
+        ? { arabic: item.arabic || '', translation: item.translation || '', source: item.source || '', grade: item.grade || 'Sahih', reference: item.reference || '' }
+        : { text: item.text || '', author: item.author || '', source: item.source || '' };
+    setNewContent({ ...newContent, [type]: prefill });
+    setEditTarget({ id: item.id, type });
+    setShowAddForm(true);
+  };
+
+  const handleDeleteContent = (item, type) => {
+    actions.deleteUserContent(type, item.id);
+    actions.searchContent(searchQuery);
   };
 
   const tabs = [
@@ -154,8 +170,9 @@ function ContentLibrary() {
             type={activeTab}
             content={newContent[activeTab]}
             onChange={(field, value) => handleInputChange({ target: { value }}, activeTab, field)}
-            onSubmit={handleAddContent}
-            onCancel={() => setShowAddForm(false)}
+            onSubmit={handleSubmitContent}
+            onCancel={() => { setShowAddForm(false); setEditTarget(null); }}
+            isEditing={!!editTarget}
           />
         ) : (
           <>
@@ -175,6 +192,8 @@ function ContentLibrary() {
             <ContentResults
               results={state.searchResults[activeTab] || []}
               type={activeTab}
+              onEdit={handleEditContent}
+              onDelete={handleDeleteContent}
               hasSearched={true}
             />
           </>
@@ -218,12 +237,254 @@ function ContentResults({ results, type, hasSearched }) {
 }
 
 function ContentCard({ item, type }) {
+  const { actions } = useApp();
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState({
+    quran: { surah: '', verse: '', arabic: '', translation: '' },
+    hadith: { arabic: '', translation: '', source: '', grade: 'Sahih', reference: '' },
+    quotes: { text: '', author: '', source: '' }
+  });
+
+  const handleEdit = () => {
+    setIsEditing(true);
+    // Initialize edit form with current item data
+    if (type === 'quran') {
+      setEditForm(prev => ({
+        ...prev,
+        quran: { surah: item.surah || '', verse: item.verse || '', arabic: item.arabic || '', translation: item.translation || '' }
+      }));
+    } else if (type === 'hadith') {
+      setEditForm(prev => ({
+        ...prev,
+        hadith: { arabic: item.arabic || '', translation: item.translation || '', source: item.source || '', grade: item.grade || 'Sahih', reference: item.reference || '' }
+      }));
+    } else {
+      setEditForm(prev => ({
+        ...prev,
+        quotes: { text: item.text || '', author: item.author || '', source: item.source || '' }
+      }));
+    }
+  };
+
+  const handleSave = () => {
+    actions.updateUserContent(type, item.id, editForm[type]);
+    setIsEditing(false);
+    // Refresh the content
+    actions.searchContent('');
+  };
+
+  const handleDelete = () => {
+    if (window.confirm('Are you sure you want to delete this item?')) {
+      actions.deleteUserContent(type, item.id);
+      // Refresh the content
+      actions.searchContent('');
+    }
+  };
+
+  const handleInputChange = (field, value) => {
+    setEditForm(prev => ({
+      ...prev,
+      [type]: {
+        ...prev[type],
+        [field]: value
+      }
+    }));
+  };
+
+  if (isEditing) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="bg-white rounded-xl p-6 border-2 border-primary-300 shadow-lg"
+      >
+        <div className="mb-4">
+          <h4 className="text-lg font-bold text-gray-900 mb-4">Edit {type === 'quran' ? 'Verse' : type === 'hadith' ? 'Hadith' : 'Quote'}</h4>
+          
+          {type === 'quran' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Surah</label>
+                  <input
+                    type="text"
+                    value={editForm.quran.surah}
+                    onChange={(e) => handleInputChange('surah', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Verse</label>
+                  <input
+                    type="text"
+                    value={editForm.quran.verse}
+                    onChange={(e) => handleInputChange('verse', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Arabic Text</label>
+                <textarea
+                  value={editForm.quran.arabic}
+                  onChange={(e) => handleInputChange('arabic', e.target.value)}
+                  dir="rtl"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 font-arabic text-lg"
+                  rows={3}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Translation</label>
+                <textarea
+                  value={editForm.quran.translation}
+                  onChange={(e) => handleInputChange('translation', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  rows={3}
+                />
+              </div>
+            </div>
+          )}
+
+          {type === 'hadith' && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Arabic Text</label>
+                <textarea
+                  value={editForm.hadith.arabic}
+                  onChange={(e) => handleInputChange('arabic', e.target.value)}
+                  dir="rtl"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 font-arabic text-lg"
+                  rows={3}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Translation</label>
+                <textarea
+                  value={editForm.hadith.translation}
+                  onChange={(e) => handleInputChange('translation', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  rows={3}
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Source</label>
+                  <input
+                    type="text"
+                    value={editForm.hadith.source}
+                    onChange={(e) => handleInputChange('source', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Grade</label>
+                  <select
+                    value={editForm.hadith.grade}
+                    onChange={(e) => handleInputChange('grade', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  >
+                    <option value="Sahih">Sahih</option>
+                    <option value="Hasan">Hasan</option>
+                    <option value="Da'if">Da'if</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Reference</label>
+                  <input
+                    type="text"
+                    value={editForm.hadith.reference}
+                    onChange={(e) => handleInputChange('reference', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {type === 'quotes' && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Quote Text</label>
+                <textarea
+                  value={editForm.quotes.text}
+                  onChange={(e) => handleInputChange('text', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  rows={3}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Author</label>
+                  <input
+                    type="text"
+                    value={editForm.quotes.author}
+                    onChange={(e) => handleInputChange('author', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Source</label>
+                  <input
+                    type="text"
+                    value={editForm.quotes.source}
+                    onChange={(e) => handleInputChange('source', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end space-x-3 pt-4">
+            <button
+              onClick={() => setIsEditing(false)}
+              className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSave}
+              className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
+            >
+              Save Changes
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className="bg-white rounded-xl p-6 border-2 border-gray-200 hover:border-primary-300 hover:shadow-lg transition-all duration-300"
     >
+      {/* User content indicator */}
+      {item.__isUser && (
+        <div className="flex justify-between items-center mb-4">
+          <span className="px-2 py-1 bg-green-100 text-green-800 text-xs rounded-full font-medium">
+            Your Content
+          </span>
+          <div className="flex space-x-2">
+            <button
+              onClick={handleEdit}
+              className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+              title="Edit"
+            >
+              <SafeIcon icon={FiEdit3} className="w-4 h-4" />
+            </button>
+            <button
+              onClick={handleDelete}
+              className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+              title="Delete"
+            >
+              <SafeIcon icon={FiX} className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {type === 'quran' && (
         <>
           <div className="text-right mb-4 font-arabic text-2xl leading-relaxed" dir="rtl">

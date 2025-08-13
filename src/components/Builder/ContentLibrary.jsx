@@ -11,6 +11,7 @@ function ContentLibrary({ isOpen, onClose, onInsert, isMobile = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('quran');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editTarget, setEditTarget] = useState(null); // { id, type }
   const searchInputRef = useRef(null);
 
   // Form state for adding new content
@@ -32,24 +33,30 @@ function ContentLibrary({ isOpen, onClose, onInsert, isMobile = false }) {
     actions.searchContent(query);
   };
 
-  const handleAddContent = () => {
+  const resetFormForType = (contentType) => (
+    contentType === 'quran'
+      ? { surah: '', verse: '', arabic: '', translation: '' }
+      : contentType === 'hadith'
+        ? { arabic: '', translation: '', source: '', grade: 'Sahih', reference: '' }
+        : { text: '', author: '', source: '' }
+  );
+
+  const handleSubmitContent = () => {
     const contentType = activeTab;
-    actions.addUserContent(contentType, newContent[contentType]);
-    
+    if (editTarget) {
+      actions.updateUserContent(contentType, editTarget.id, newContent[contentType]);
+    } else {
+      actions.addUserContent(contentType, newContent[contentType]);
+    }
+
     // Reset form
     setNewContent({
       ...newContent,
-      [contentType]: contentType === 'quran' 
-        ? { surah: '', verse: '', arabic: '', translation: '' }
-        : contentType === 'hadith'
-          ? { arabic: '', translation: '', source: '', grade: 'Sahih', reference: '' }
-          : { text: '', author: '', source: '' }
+      [contentType]: resetFormForType(contentType)
     });
-    
-    // Close form
+
+    setEditTarget(null);
     setShowAddForm(false);
-    
-    // Refresh search results
     actions.searchContent(searchQuery);
   };
 
@@ -61,6 +68,24 @@ function ContentLibrary({ isOpen, onClose, onInsert, isMobile = false }) {
         [field]: e.target.value
       }
     });
+  };
+
+  const handleEditContent = (item, type) => {
+    setActiveTab(type);
+    // Prefill form
+    const prefill = type === 'quran'
+      ? { surah: item.surah || '', verse: item.verse || '', arabic: item.arabic || '', translation: item.translation || '' }
+      : type === 'hadith'
+        ? { arabic: item.arabic || '', translation: item.translation || '', source: item.source || '', grade: item.grade || 'Sahih', reference: item.reference || '' }
+        : { text: item.text || '', author: item.author || '', source: item.source || '' };
+    setNewContent({ ...newContent, [type]: prefill });
+    setEditTarget({ id: item.id, type });
+    setShowAddForm(true);
+  };
+
+  const handleDeleteContent = (item, type) => {
+    actions.deleteUserContent(type, item.id);
+    actions.searchContent(searchQuery);
   };
 
   // Handle content insertion
@@ -166,8 +191,9 @@ function ContentLibrary({ isOpen, onClose, onInsert, isMobile = false }) {
                     type={activeTab}
                     content={newContent[activeTab]}
                     onChange={(field, value) => handleInputChange({ target: { value }}, activeTab, field)}
-                    onSubmit={handleAddContent}
-                    onCancel={() => setShowAddForm(false)}
+                    onSubmit={handleSubmitContent}
+                    onCancel={() => { setShowAddForm(false); setEditTarget(null); }}
+                    isEditing={!!editTarget}
                     isMobile={true}
                   />
                 ) : (
@@ -186,10 +212,12 @@ function ContentLibrary({ isOpen, onClose, onInsert, isMobile = false }) {
                       </button>
                     </div>
                     
-                    <ContentResults
+                     <ContentResults
                       results={state.searchResults[activeTab] || []}
                       type={activeTab}
-                      onInsert={handleInsertContent}
+                       onInsert={handleInsertContent}
+                       onEdit={handleEditContent}
+                       onDelete={handleDeleteContent}
                       hasSearched={true}
                       isMobile={true}
                     />
@@ -274,7 +302,7 @@ function ContentLibrary({ isOpen, onClose, onInsert, isMobile = false }) {
                 type={activeTab}
                 content={newContent[activeTab]}
                 onChange={(field, value) => handleInputChange({ target: { value }}, activeTab, field)}
-                onSubmit={handleAddContent}
+                onSubmit={handleSubmitContent}
                 onCancel={() => setShowAddForm(false)}
               />
             ) : (
@@ -293,10 +321,12 @@ function ContentLibrary({ isOpen, onClose, onInsert, isMobile = false }) {
                   </button>
                 </div>
                 
-                <ContentResults
+                 <ContentResults
                   results={state.searchResults[activeTab] || []}
                   type={activeTab}
-                  onInsert={handleInsertContent}
+                   onInsert={handleInsertContent}
+                   onEdit={handleEditContent}
+                   onDelete={handleDeleteContent}
                   hasSearched={true}
                 />
               </div>
@@ -308,7 +338,7 @@ function ContentLibrary({ isOpen, onClose, onInsert, isMobile = false }) {
   );
 }
 
-function ContentResults({ results, type, onInsert, hasSearched, isMobile = false }) {
+function ContentResults({ results, type, onInsert, onEdit, onDelete, hasSearched, isMobile = false }) {
   if (results.length === 0) {
     return (
       <div className="text-center py-6">
@@ -343,7 +373,7 @@ function ContentResults({ results, type, onInsert, hasSearched, isMobile = false
   );
 }
 
-function ContentCard({ item, type, onInsert, isMobile = false }) {
+function ContentCard({ item, type, onInsert, onEdit, onDelete, isMobile = false }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -358,14 +388,22 @@ function ContentCard({ item, type, onInsert, isMobile = false }) {
           <div className={`text-gray-700 italic mb-2 ${isMobile ? 'text-sm' : ''}`}>"{item.translation}"</div>
           <div className="flex items-center justify-between">
             <span className={`${isMobile ? 'text-xs' : 'text-sm'} text-gray-600`}>{item.surah} {item.verse}</span>
-            <button
-              onClick={onInsert}
-              className={`flex items-center space-x-1 px-3 py-1 bg-primary-600 text-white ${isMobile ? 'text-xs' : 'text-sm'} rounded hover:bg-primary-700 transition-colors touch-active`}
-              type="button"
-            >
-              <SafeIcon icon={FiPlus} className="w-3 h-3" />
-              <span>Insert</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={onInsert}
+                className={`flex items-center space-x-1 px-3 py-1 bg-primary-600 text-white ${isMobile ? 'text-xs' : 'text-sm'} rounded hover:bg-primary-700 transition-colors touch-active`}
+                type="button"
+              >
+                <SafeIcon icon={FiPlus} className="w-3 h-3" />
+                <span>Insert</span>
+              </button>
+              {item.__isUser && (
+                <>
+                  <button onClick={() => onEdit(item, 'quran')} className={`px-2 py-1 ${isMobile ? 'text-xs' : 'text-sm'} rounded border border-gray-300 hover:bg-gray-100`}>Edit</button>
+                  <button onClick={() => onDelete(item, 'quran')} className={`px-2 py-1 ${isMobile ? 'text-xs' : 'text-sm'} rounded border border-red-300 text-red-700 hover:bg-red-50`}>Delete</button>
+                </>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -387,14 +425,22 @@ function ContentCard({ item, type, onInsert, isMobile = false }) {
                 {item.grade}
               </span>
             </div>
-            <button
-              onClick={onInsert}
-              className={`flex items-center space-x-1 px-3 py-1 bg-primary-600 text-white ${isMobile ? 'text-xs' : 'text-sm'} rounded hover:bg-primary-700 transition-colors touch-active`}
-              type="button"
-            >
-              <SafeIcon icon={FiPlus} className="w-3 h-3" />
-              <span>Insert</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={onInsert}
+                className={`flex items-center space-x-1 px-3 py-1 bg-primary-600 text-white ${isMobile ? 'text-xs' : 'text-sm'} rounded hover:bg-primary-700 transition-colors touch-active`}
+                type="button"
+              >
+                <SafeIcon icon={FiPlus} className="w-3 h-3" />
+                <span>Insert</span>
+              </button>
+              {item.__isUser && (
+                <>
+                  <button onClick={() => onEdit(item, 'hadith')} className={`px-2 py-1 ${isMobile ? 'text-xs' : 'text-sm'} rounded border border-gray-300 hover:bg-gray-100`}>Edit</button>
+                  <button onClick={() => onDelete(item, 'hadith')} className={`px-2 py-1 ${isMobile ? 'text-xs' : 'text-sm'} rounded border border-red-300 text-red-700 hover:bg-red-50`}>Delete</button>
+                </>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -404,14 +450,22 @@ function ContentCard({ item, type, onInsert, isMobile = false }) {
           <div className={`text-gray-700 italic mb-2 ${isMobile ? 'text-sm' : ''}`}>"{item.text}"</div>
           <div className="flex items-center justify-between">
             <span className={`${isMobile ? 'text-xs' : 'text-sm'} text-gray-600`}>— {item.author}</span>
-            <button
-              onClick={onInsert}
-              className={`flex items-center space-x-1 px-3 py-1 bg-primary-600 text-white ${isMobile ? 'text-xs' : 'text-sm'} rounded hover:bg-primary-700 transition-colors touch-active`}
-              type="button"
-            >
-              <SafeIcon icon={FiPlus} className="w-3 h-3" />
-              <span>Insert</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={onInsert}
+                className={`flex items-center space-x-1 px-3 py-1 bg-primary-600 text-white ${isMobile ? 'text-xs' : 'text-sm'} rounded hover:bg-primary-700 transition-colors touch-active`}
+                type="button"
+              >
+                <SafeIcon icon={FiPlus} className="w-3 h-3" />
+                <span>Insert</span>
+              </button>
+              {item.__isUser && (
+                <>
+                  <button onClick={() => onEdit(item, 'quotes')} className={`px-2 py-1 ${isMobile ? 'text-xs' : 'text-sm'} rounded border border-gray-300 hover:bg-gray-100`}>Edit</button>
+                  <button onClick={() => onDelete(item, 'quotes')} className={`px-2 py-1 ${isMobile ? 'text-xs' : 'text-sm'} rounded border border-red-300 text-red-700 hover:bg-red-50`}>Delete</button>
+                </>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -419,7 +473,7 @@ function ContentCard({ item, type, onInsert, isMobile = false }) {
   );
 }
 
-function AddContentForm({ type, content, onChange, onSubmit, onCancel, isMobile = false }) {
+function AddContentForm({ type, content, onChange, onSubmit, onCancel, isEditing = false, isMobile = false }) {
   const isFormValid = () => {
     if (type === 'quran') {
       return content.surah && content.verse && content.arabic && content.translation;
@@ -433,7 +487,7 @@ function AddContentForm({ type, content, onChange, onSubmit, onCancel, isMobile 
   return (
     <div className={`${isMobile ? 'p-4' : 'p-6'}`}>
       <div className="flex items-center justify-between mb-4">
-        <h3 className={`${isMobile ? 'text-base' : 'text-lg'} font-medium`}>Add New {type === 'quran' ? 'Verse' : type === 'hadith' ? 'Hadith' : 'Quote'}</h3>
+        <h3 className={`${isMobile ? 'text-base' : 'text-lg'} font-medium`}>{isEditing ? 'Edit' : 'Add New'} {type === 'quran' ? 'Verse' : type === 'hadith' ? 'Hadith' : 'Quote'}</h3>
         <button onClick={onCancel} className="text-gray-500 hover:text-gray-700 touch-active" type="button">
           <SafeIcon icon={FiX} className="w-5 h-5" />
         </button>
@@ -594,7 +648,7 @@ function AddContentForm({ type, content, onChange, onSubmit, onCancel, isMobile 
               isFormValid() ? 'bg-primary-600 hover:bg-primary-700' : 'bg-gray-400 cursor-not-allowed'
             }`}
           >
-            Add to Library
+            {isEditing ? 'Save Changes' : 'Add to Library'}
           </button>
         </div>
       </form>

@@ -126,6 +126,24 @@ function appReducer(state, action) {
       };
     }
     
+    case 'UPDATE_USER_CONTENT': {
+      const { type, id, updates } = action.payload;
+      const updatedTypeContent = (state.userContent[type] || []).map(item =>
+        item.id === id ? { ...item, ...updates, updatedAt: new Date().toISOString() } : item
+      );
+      const updatedUserContent = { ...state.userContent, [type]: updatedTypeContent };
+      localStorage.setItem('al-minbar-user-content', JSON.stringify(updatedUserContent));
+      return { ...state, userContent: updatedUserContent };
+    }
+    
+    case 'DELETE_USER_CONTENT': {
+      const { type, id } = action.payload;
+      const updatedTypeContent = (state.userContent[type] || []).filter(item => item.id !== id);
+      const updatedUserContent = { ...state.userContent, [type]: updatedTypeContent };
+      localStorage.setItem('al-minbar-user-content', JSON.stringify(updatedUserContent));
+      return { ...state, userContent: updatedUserContent };
+    }
+    
     default:
       return state;
   }
@@ -165,7 +183,9 @@ export function AppProvider({ children }) {
       deleteKhutbah: (id) => dispatch({ type: 'DELETE_KHUTBAH', payload: { id } }),
       setCurrentKhutbah: (khutbah) => dispatch({ type: 'SET_CURRENT_KHUTBAH', payload: khutbah }),
       searchContent: (query) => searchContentLibrary(query, dispatch, state.userContent),
-      addUserContent: (type, content) => dispatch({ type: 'ADD_USER_CONTENT', payload: { type, content } })
+      addUserContent: (type, content) => dispatch({ type: 'ADD_USER_CONTENT', payload: { type, content } }),
+      updateUserContent: (type, id, updates) => dispatch({ type: 'UPDATE_USER_CONTENT', payload: { type, id, updates } }),
+      deleteUserContent: (type, id) => dispatch({ type: 'DELETE_USER_CONTENT', payload: { type, id } })
     }
   };
 
@@ -409,11 +429,20 @@ async function searchContentLibrary(query, dispatch, userContent) {
     });
   };
 
-  // Combine base content with user content
+  // Combine base content with user content and annotate source
   const combinedContent = {
-    quran: [...baseContent.quran, ...(userContent.quran || [])],
-    hadith: [...baseContent.hadith, ...(userContent.hadith || [])],
-    quotes: [...baseContent.quotes, ...(userContent.quotes || [])]
+    quran: [
+      ...((userContent.quran || []).map(c => ({ ...c, __isUser: true }))),
+      ...baseContent.quran.map(c => ({ ...c, __isUser: false }))
+    ],
+    hadith: [
+      ...((userContent.hadith || []).map(c => ({ ...c, __isUser: true }))),
+      ...baseContent.hadith.map(c => ({ ...c, __isUser: false }))
+    ],
+    quotes: [
+      ...((userContent.quotes || []).map(c => ({ ...c, __isUser: true }))),
+      ...baseContent.quotes.map(c => ({ ...c, __isUser: false }))
+    ]
   };
 
   // Filter results based on search query
@@ -423,11 +452,25 @@ async function searchContentLibrary(query, dispatch, userContent) {
     quotes: filterBySearchTerms(combinedContent.quotes, ['text', 'author', 'source'])
   };
   
-  // If no search query, return all content
+  // If no search query, prioritize user content and show all
   if (!query.trim()) {
-    results.quran = combinedContent.quran.slice(0, 5);
-    results.hadith = combinedContent.hadith.slice(0, 5);
-    results.quotes = combinedContent.quotes.slice(0, 5);
+    const sortByDateDesc = (a, b) => {
+      const ad = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bd = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bd - ad;
+    };
+    results.quran = [
+      ...combinedContent.quran.filter(i => i.__isUser).sort(sortByDateDesc),
+      ...combinedContent.quran.filter(i => !i.__isUser)
+    ];
+    results.hadith = [
+      ...combinedContent.hadith.filter(i => i.__isUser).sort(sortByDateDesc),
+      ...combinedContent.hadith.filter(i => !i.__isUser)
+    ];
+    results.quotes = [
+      ...combinedContent.quotes.filter(i => i.__isUser).sort(sortByDateDesc),
+      ...combinedContent.quotes.filter(i => !i.__isUser)
+    ];
   }
   
   dispatch({
